@@ -14,7 +14,7 @@ load_dotenv()
 class EnhancedVideoChatbot:
     def __init__(self):
         # Get API key from environment variables
-        api_key = "AIzaSyCXXO3D1C4MDJTR_Vwp6eO-epygUmRyGyw"
+        api_key = os.getenv("GOOGLE_AI_API_KEY") or os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise ValueError(
                 "Google AI API key is required. Please set environment variable GOOGLE_AI_API_KEY or GEMINI_API_KEY\n"
