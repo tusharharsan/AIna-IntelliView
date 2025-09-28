@@ -94,7 +94,7 @@ Vue.component('speech-transcription-viz', {
         const component = this
 
         this.interval_timer = setInterval(function () {
-            console.log('running')
+            
             component.current_time = video.currentTime
         }, 1000 / 5)
     },

@@ -172,7 +172,7 @@ Vue.component("logo-recognition-viz", {
     const component = this;
 
     this.interval_timer = setInterval(function () {
-      console.log("running");
+      
       const object_tracks = component.indexed_logo_tracks;
 
       draw_bounding_boxes(object_tracks, ctx);

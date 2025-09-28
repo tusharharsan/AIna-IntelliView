@@ -1,0 +1,10 @@
+{
+    "name": "intelliview",
+    "version": "1.0.0",
+    "description": "Interactive visualizer for Google Cloud Video Intelligence API",
+    "main": "index.html",
+    "scripts": {
+      "start": "python server.py"
+    },
+    "dependencies": {}
+  }

@@ -144,7 +144,7 @@ Vue.component('person-detection-viz', {
         const component = this
 
         this.interval_timer = setInterval(function () {
-            console.log('running')
+            
             const object_tracks = component.indexed_person_tracks
 
             // draw_bounding_boxes(object_tracks, ctx)
@@ -233,10 +233,27 @@ class Person_Track {
 
         this.frames = []
 
-        track.timestamped_objects.forEach(frame => {
-            const new_frame = new Person_Frame(frame, video_height, video_width)
+        // Handle new GCP API structure - person detection tracks may not have timestamped_objects
+        if (track.timestamped_objects && track.timestamped_objects.length > 0) {
+            track.timestamped_objects.forEach(frame => {
+                const new_frame = new Person_Frame(frame, video_height, video_width)
+                this.frames.push(new_frame)
+            })
+        } else {
+            // For the new API structure, create a single frame from the segment data
+            // This is a fallback for when timestamped_objects is not available
+            const synthetic_frame = {
+                time_offset: track.segment.start_time_offset,
+                normalized_bounding_box: {
+                    left: 0,
+                    top: 0,
+                    right: 1,
+                    bottom: 1
+                }
+            }
+            const new_frame = new Person_Frame(synthetic_frame, video_height, video_width)
             this.frames.push(new_frame)
-        })
+        }
     }
 
     has_frames_for_time(seconds) {

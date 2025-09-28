@@ -267,16 +267,65 @@
           animation: fadeIn 0.3s ease-out forwards;
       }
       
-      /* Chat container styling */
+      /* Chat container - Always in split window mode */
       #chat-bot-container {
-          transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+          transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
           backdrop-filter: blur(12px);
           z-index: 9999 !important;
           position: fixed !important;
-          bottom: 30px !important;
-          right: 30px !important;
+          top: 120px !important;
+          right: 20px !important;
+          bottom: 20px !important;
+          width: 40vw !important;
+          height: calc(100vh - 140px) !important;
+          max-width: 650px;
+          min-width: 400px;
           will-change: transform;
           filter: drop-shadow(0 4px 20px rgba(59, 130, 246, 0.5));
+          box-shadow: -5px 0 25px rgba(59, 130, 246, 0.3);
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+      }
+      
+      /* Closed state - slide out to the right */
+      #chat-bot-container.chat-closed {
+          transform: translateX(calc(100% + 40px));
+      }
+      
+      /* Always adjust main content for chat window */
+      #video-conatiner {
+          width: calc(55vw - 40px);
+          margin-right: calc(40vw + 60px);
+          transition: all 0.4s ease;
+      }
+      
+      #upload-data {
+          margin-right: calc(40vw + 60px);
+          transition: all 0.4s ease;
+      }
+      
+      /* When chat is closed, restore full width */
+      body:not(.chat-open) #video-conatiner {
+          width: 800px;
+          margin-right: 15px;
+      }
+      
+      body:not(.chat-open) #upload-data {
+          margin-right: 0;
+      }
+      
+      /* Enhanced chat window styling */
+      .chat-window-enhanced {
+          background: linear-gradient(135deg, #1e293b 0%, #111827 100%);
+          border: 2px solid rgba(59, 130, 246, 0.3);
+          border-radius: 16px;
+          overflow: hidden;
+      }
+      
+      .chat-header-enhanced {
+          background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+          border-bottom: 1px solid rgba(59, 130, 246, 0.3);
       }
       
       /* Add spacing to chat content area */
@@ -360,16 +409,63 @@
       .resize-handle:hover {
           opacity: 1;
       }
+      
+      /* Enhanced timestamp box styling */
+      .timestamp-box {
+          transition: all 0.2s ease-in-out;
+          box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1);
+      }
+      
+      .timestamp-box:hover {
+          box-shadow: 0 4px 16px rgba(59, 130, 246, 0.3);
+          transform: translateY(-2px) scale(1.02);
+      }
+      
+      .timestamp-box:active {
+          transform: translateY(0) scale(0.98);
+      }
+      
+      /* Enhanced message content styling */
+      .message-content {
+          line-height: 1.6;
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+          max-width: 100%;
+      }
+      
+      .message-content p {
+          margin-bottom: 0.75rem;
+      }
+      
+      .message-content strong {
+          font-weight: 700;
+      }
+      
+      .message-content em {
+          font-style: italic;
+      }
+      
+      /* Better list styling */
+      .message-content .flex.items-start {
+          margin-top: 0.5rem;
+          margin-bottom: 0.5rem;
+      }
+      
+      /* Ensure message bubbles don't overflow */
+      .message-bubble-user, .message-bubble-bot {
+          max-width: 85%;
+          word-wrap: break-word;
+      }
     </style>
   </head>
 
-  <body>
+  <body :class="{'chat-open': chatOpen}">
     <div id="app" class="mdl-layout--fixed-header">
       <canvas id="particleCanvas"></canvas>
       <header class="relative mb-14">
         <!-- Background Image Layer with Blur -->
         <div
-          class="absolute inset-0 bg-[url('assets/header-bg.jpg')] bg-cover bg-center backdrop-blur-md opacity-60 z-0"
+          class="absolute inset-0 bg-gradient-to-r from-blue-900/20 to-purple-900/20 backdrop-blur-md opacity-60 z-0"
         ></div>
       
         <!-- Header Content -->
@@ -389,16 +485,50 @@
         </h5>
         
         <p class="text-lg md:text-xl text-blue-200 leading-relaxed">
-          Annotate Video using this script right
-          <a
-            target="_blank"
-            href="https://colab.research.google.com/drive/18atVgKfkiGSTuZgTS2G27GMqmkwNmsRr?usp=sharing"
-            class="text-blue-400 underline hover:text-blue-300 transition font-semibold"
-          >
-            here
-          </a>
-          if you want to run all features at once.
+          Upload your video for automatic processing with Google Cloud Video Intelligence API.
+          <span v-if="!gcpProcessing && !autoJsonLoaded" class="block mt-2 text-sm text-gray-300">
+            Manual JSON upload available as fallback if GCP processing is not configured.
+          </span>
         </p>
+        
+        <!-- GCP Processing Status Banner -->
+        <div v-if="gcpProcessing" class="mt-4 bg-gradient-to-r from-blue-600/20 to-purple-600/20 border border-blue-500/30 rounded-lg p-4 backdrop-blur-sm">
+          <div class="flex items-center justify-center space-x-3">
+            <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-400"></div>
+            <div class="text-blue-200">
+              <div class="font-semibold">Processing Video with GCP Video Intelligence</div>
+              <div class="text-sm text-blue-300">{{ gcpProcessingMessage }}</div>
+            </div>
+          </div>
+          <div class="mt-3 bg-blue-900/20 rounded-full h-2">
+            <div class="bg-gradient-to-r from-blue-500 to-purple-500 h-2 rounded-full animate-pulse" style="width: 60%"></div>
+          </div>
+        </div>
+        
+        <!-- Processing Complete Banner -->
+        <div v-if="autoJsonLoaded && !anomalyDetectionInProgress" class="mt-4 bg-gradient-to-r from-green-600/20 to-blue-600/20 border border-green-500/30 rounded-lg p-4 backdrop-blur-sm">
+          <div class="flex items-center justify-center space-x-3">
+            <div class="text-green-400 text-2xl">✅</div>
+            <div class="text-green-200">
+              <div class="font-semibold">Video Analysis Complete!</div>
+              <div class="text-sm text-green-300">All AI features are now available for your video</div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Anomaly Detection in Progress Banner -->
+        <div v-if="anomalyDetectionInProgress" class="mt-4 bg-gradient-to-r from-purple-600/20 to-pink-600/20 border border-purple-500/30 rounded-lg p-4 backdrop-blur-sm">
+          <div class="flex items-center justify-center space-x-3">
+            <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-purple-400"></div>
+            <div class="text-purple-200">
+              <div class="font-semibold">Anomaly Detection in Progress</div>
+              <div class="text-sm text-purple-300">Analyzing video for unusual content...</div>
+            </div>
+          </div>
+          <div class="mt-3 bg-purple-900/20 rounded-full h-2">
+            <div class="bg-gradient-to-r from-purple-500 to-pink-500 h-2 rounded-full animate-pulse" style="width: 40%"></div>
+          </div>
+        </div>
       </div>
       <div id="video-conatiner">
         <canvas id="my_canvas" width="800" height="500"></canvas>
@@ -413,37 +543,68 @@
   <label
     for="video_input"
     class="upload-area w-full md:w-80 h-48 flex flex-col justify-center items-center border-2 border-dashed border-gray-400 rounded-lg p-6 text-white bg-black/30 hover:bg-black/40 hover:border-blue-500 transition-all cursor-pointer relative overflow-hidden group"
+    :class="{'border-green-500 bg-green-900/20': autoJsonLoaded, 'border-blue-500 bg-blue-900/20 animate-pulse': gcpProcessing}"
     ondrop="drop_video(event)"
     ondragover="dragOver(event)"
     ondragleave="dragLeave(event)"
   >
     <div class="absolute inset-0 bg-blue-500/10 scale-y-0 group-hover:scale-y-100 transition-transform origin-bottom"></div>
-    <svg class="w-12 h-12 text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    
+    <!-- Processing State Icon -->
+    <div v-if="gcpProcessing" class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-400 mb-3"></div>
+    <div v-else-if="autoJsonLoaded" class="text-green-400 text-5xl mb-3">✅</div>
+    <svg v-else class="w-12 h-12 text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h18M3 16h18"></path>
     </svg>
-    <p class="text-base font-medium mb-2 relative z-10">Upload Your Video</p>
-    <input id="video_input" type="file" accept="video/*" class="hidden" />
-    <span class="text-sm text-gray-300 relative z-10">Drop file here or click to browse</span>
-    <span class="text-xs text-gray-400 mt-2 relative z-10">MP4, WebM, AVI, MOV, etc.</span>
+    
+    <p class="text-base font-medium mb-2 relative z-10">
+      <span v-if="gcpProcessing">Processing Video...</span>
+      <span v-else-if="autoJsonLoaded">Video Processed ✓</span>
+      <span v-else>Upload Your Video</span>
+    </p>
+    
+    <input id="video_input" type="file" accept="video/*" class="hidden" :disabled="gcpProcessing" />
+    
+    <span v-if="gcpProcessing" class="text-sm text-blue-300 relative z-10 text-center">{{ gcpProcessingMessage }}</span>
+    <span v-else-if="autoJsonLoaded" class="text-sm text-green-300 relative z-10 text-center">All AI features available</span>
+    <span v-else class="text-sm text-gray-300 relative z-10">Drop file here or click to browse</span>
+    
+    <span v-if="!gcpProcessing && !autoJsonLoaded" class="text-xs text-gray-400 mt-2 relative z-10">Automatic GCP processing enabled</span>
     <div id="video_preview" class="mt-2 hidden"></div>
   </label>
   
-  <!-- JSON Upload -->
+  <!-- JSON Upload (Manual Fallback) -->
   <label
     for="json_input"
-    class="upload-area w-full md:w-80 h-48 flex flex-col justify-center items-center border-2 mt-4 border-dashed border-gray-400 rounded-lg p-6 text-white bg-black/30 hover:bg-black/40 hover:border-blue-500 transition-all cursor-pointer relative overflow-hidden group"
+    class="upload-area w-full md:w-80 h-48 flex flex-col justify-center items-center border-2 mt-4 border-dashed rounded-lg p-6 text-white transition-all cursor-pointer relative overflow-hidden group"
+    :class="{
+      'border-gray-600 bg-gray-800/30 opacity-50': autoJsonLoaded || gcpProcessing,
+      'border-gray-400 bg-black/30 hover:bg-black/40 hover:border-blue-500': !autoJsonLoaded && !gcpProcessing
+    }"
     ondrop="drop_json(event)"
     ondragover="dragOver(event)"
     ondragleave="dragLeave(event)"
   >
     <div class="absolute inset-0 bg-blue-500/10 scale-y-0 group-hover:scale-y-100 transition-transform origin-bottom"></div>
-    <svg class="w-12 h-12 text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    
+    <!-- Status Icon -->
+    <div v-if="autoJsonLoaded" class="text-gray-500 text-4xl mb-3">✓</div>
+    <svg v-else class="w-12 h-12 mb-3" :class="{'text-gray-500': gcpProcessing || autoJsonLoaded, 'text-gray-300': !gcpProcessing && !autoJsonLoaded}" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
     </svg>
-    <p class="text-base font-medium mb-2 relative z-10">Upload Your .JSON</p>
-    <input id="json_input" type="file" accept="application/JSON" class="hidden" />
-    <span class="text-sm text-gray-300 relative z-10">Drop file here or click to browse</span>
-    <span class="text-xs text-gray-400 mt-2 relative z-10">Metadata or Config Files</span>
+    
+    <p class="text-base font-medium mb-2 relative z-10">
+      <span v-if="autoJsonLoaded">JSON Auto-Generated ✓</span>
+      <span v-else>Manual JSON Upload</span>
+    </p>
+    
+    <input id="json_input" type="file" accept="application/JSON" class="hidden" :disabled="autoJsonLoaded || gcpProcessing" />
+    
+    <span v-if="autoJsonLoaded" class="text-sm text-gray-400 relative z-10 text-center">Automatically loaded from GCP processing</span>
+    <span v-else-if="gcpProcessing" class="text-sm text-blue-300 relative z-10 text-center">JSON will be generated automatically</span>
+    <span v-else class="text-sm text-gray-300 relative z-10">Fallback: Drop JSON file here or click to browse</span>
+    
+    <span v-if="!autoJsonLoaded && !gcpProcessing" class="text-xs text-gray-400 mt-2 relative z-10">Only needed if GCP processing fails</span>
     <div id="json_preview" class="mt-2 hidden"></div>
   </label>
 </div>
@@ -551,29 +712,42 @@
         v-on:jump-to-time="jump_video"
       ></search-component>
       
-      <!-- Chat Bot Window (Fixed Position with Resize) -->
+      <!-- Chat Reopen Button (when closed) -->
+      <div v-if="!chatOpen" 
+           class="fixed top-1/2 right-5 transform -translate-y-1/2 z-[1001] bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white p-4 rounded-full shadow-2xl cursor-pointer transition-all duration-300 hover:scale-110"
+           @click="toggleChat"
+           title="Open AIna Assistant">
+        <div class="flex items-center space-x-2">
+          <img src="assets/Picture1.png" alt="AIna" class="h-6 w-6">
+          <span class="material-icons text-lg">chat</span>
+        </div>
+      </div>
+
+      <!-- Enhanced Chat Bot Window (Split Window) -->
       <div id="chat-bot-container" 
-           class="fixed bottom-5 right-5 z-[1000] overflow-hidden transition-all duration-300 rounded-lg shadow-2xl border-2 border-blue-500 relative"
-           :style="{
-             width: chatOpen ? chatWidth + 'px' : '320px',
-             height: chatOpen ? chatHeight + 'px' : '40px',
-             background: 'linear-gradient(to bottom, #1e293b, #111827)',
-             boxShadow: chatOpen ? '0 20px 40px -10px rgba(59, 130, 246, 0.6)' : '0 10px 25px -5px rgba(59, 130, 246, 0.4)'
-           }">
-        <!-- Resize handle in bottom-right corner -->
-        <div v-if="chatOpen" @mousedown.stop="startResize" class="resize-handle"></div>
-        <!-- Chat Header - Normal Size -->
-        <div class="bg-gradient-to-r from-blue-700 to-blue-600 px-3 py-2 flex justify-between items-center cursor-pointer rounded-t-lg"
+           class="chat-window-enhanced z-[1000] overflow-hidden shadow-2xl relative"
+           :class="{'chat-closed': !chatOpen}">
+        <!-- Chat Header - Enhanced with session controls -->
+        <div class="chat-header-enhanced px-4 py-3 flex justify-between items-center cursor-pointer"
              @click="toggleChat">
           <div class="flex items-center">
             <div class="relative">
               <img src="assets/Picture1.png" alt="AIna Bot" class="h-6 w-6 mr-2 filter drop-shadow-md">
-              <div class="absolute bottom-0 right-0 w-2 h-2 bg-green-400 rounded-full border border-white"></div>
+              <div class="absolute bottom-0 right-0 w-2 h-2 rounded-full border border-white"
+                   :class="videoUploaded ? 'bg-green-400' : 'bg-gray-400'"></div>
             </div>
-            <h3 class="text-white font-semibold font-sans text-base truncate max-w-[160px]">AIna Assistant</h3>
+            <h3 class="text-white font-semibold font-sans text-base truncate max-w-[120px]">AIna Assistant</h3>
+            <span v-if="videoUploaded" class="text-xs text-green-200 ml-2">• Active</span>
           </div>
-          <div class="flex items-center">
-            <!-- Minimize/Maximize button - Normal size -->
+          <div class="flex items-center space-x-1">
+            <!-- Clear session button -->
+            <button v-if="videoUploaded && chatOpen" 
+                   class="text-white focus:outline-none hover:bg-red-500 rounded-md transition-colors px-1" 
+                   @click.stop="clearChatSession"
+                   title="Clear Session">
+              <span class="material-icons text-sm">refresh</span>
+            </button>
+            <!-- Minimize/Maximize button -->
             <button class="text-white focus:outline-none hover:bg-blue-500 rounded-md transition-colors px-2" 
                    @click.stop="toggleChat">
               <span v-if="chatOpen" class="material-icons text-sm">expand_more</span>
@@ -584,12 +758,31 @@
         
         <!-- Chat Messages Container with Enhanced Styling and Added Padding -->
         <div v-if="chatOpen" 
-            class="overflow-y-auto font-sans scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-blue-900/30 pt-4 pb-4 chat-content-area" 
+            class="flex-1 overflow-y-auto font-sans scrollbar-thin scrollbar-thumb-blue-500 scrollbar-track-blue-900/30 pt-4 pb-4 chat-content-area" 
             ref="chatMessages" 
-            :style="{ height: (chatHeight - 96) + 'px', background: 'linear-gradient(to bottom, #1e293b, #111827)' }">
-          <!-- Welcome Message when empty -->
-          <div v-if="chatMessages.length === 1" class="text-center p-4 mt-4 text-gray-400 italic text-sm">
-            Ask questions about the video content
+            :style="{ background: 'linear-gradient(to bottom, #1e293b, #111827)' }">
+          <!-- Empty chat placeholder -->
+          <div v-if="chatMessages.length === 0" class="text-center p-8 mt-8">
+            <div class="text-blue-300 text-lg font-semibold mb-2">🤖 AIna Assistant</div>
+            <div class="text-gray-400 text-sm">Upload a video and start asking questions!</div>
+          </div>
+          
+          <!-- Video analyzing indicator -->
+          <div v-if="videoAnalyzing" class="flex justify-start p-3">
+            <div class="bg-gradient-to-br from-blue-700 to-blue-800 text-white rounded-2xl px-4 py-3 shadow-lg border border-blue-600/50">
+              <div class="flex items-center mb-1">
+                <div class="w-5 h-5 rounded-full overflow-hidden mr-1 border border-blue-300/30">
+                  <img src="assets/Picture1.png" alt="AIna" class="w-full h-full object-cover">
+                </div>
+                <p class="text-xs text-blue-200 font-semibold">AIna</p>
+              </div>
+              <div class="flex space-x-2 items-center text-sm">
+                <div class="w-2 h-2 bg-blue-300 rounded-full animate-bounce"></div>
+                <div class="w-2 h-2 bg-blue-300 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+                <div class="w-2 h-2 bg-blue-300 rounded-full animate-bounce" style="animation-delay: 0.4s"></div>
+                <span class="ml-2">Analyzing video...</span>
+              </div>
+            </div>
           </div>
           
           <!-- Message Bubbles with Speech Bubble Effect and Improved Spacing -->
@@ -610,7 +803,7 @@
                 <p v-if="message.sender === 'bot'" class="text-xs text-blue-300 font-semibold">AIna</p>
                 <p v-else class="text-xs text-blue-200 font-semibold">You</p>
               </div>
-              <div class="text-sm leading-relaxed font-sans whitespace-pre-line" v-html="formatMessage(message.text)"></div>
+              <div class="text-sm leading-relaxed font-sans message-content" v-html="formatMessage(message.text)"></div>
             </div>
           </div>
           
@@ -633,24 +826,45 @@
         </div>
         
         <!-- Enhanced Chat Input with Animation -->
-        <div v-if="chatOpen" class="bg-gradient-to-r from-gray-800 to-gray-900 p-4 border-t border-blue-900/50 rounded-b-lg">
+        <div v-if="chatOpen" class="flex-shrink-0 bg-gradient-to-r from-gray-800 to-gray-900 p-4 border-t border-blue-900/50">
           <div class="flex items-center shadow-lg rounded-full overflow-hidden bg-gray-900 border border-blue-500/30 hover:border-blue-500/70 transition-colors p-1">
             <input 
               id="chat-input-field"
               type="text" 
               v-model="userInput" 
               @keyup.enter="sendMessage"
-              placeholder="Ask about the video..." 
-              class="flex-1 bg-transparent text-white px-3 py-2 focus:outline-none font-sans text-sm placeholder-gray-500"
+              :placeholder="videoUploaded ? 'Ask about the video...' : 'Upload a video first...'"
+              :disabled="videoAnalyzing"
+              class="flex-1 bg-transparent text-white px-3 py-2 focus:outline-none font-sans text-sm placeholder-gray-500 disabled:opacity-50"
             >
             <button 
               @click="sendMessage" 
               class="bg-blue-600 text-white p-2 rounded-full hover:bg-blue-700 focus:outline-none transition-colors"
-              :class="{'opacity-50': !userInput.trim(), 'opacity-100': userInput.trim()}"
-              :disabled="!userInput.trim()"
+              :class="{'opacity-50': !userInput.trim() || !videoUploaded || videoAnalyzing, 'opacity-100': userInput.trim() && videoUploaded && !videoAnalyzing}"
+              :disabled="!userInput.trim() || !videoUploaded || videoAnalyzing"
             >
               <span class="material-icons text-lg">send</span>
             </button>
+          </div>
+          
+          <!-- Video status indicator -->
+          <div v-if="videoUploaded && autoJsonLoaded && !anomalyDetectionInProgress" class="text-xs text-green-400 mt-2 text-center">
+            ✅ Video fully processed - All features available
+          </div>
+          <div v-else-if="anomalyDetectionInProgress" class="text-xs text-purple-400 mt-2 text-center animate-pulse">
+            🔍 Anomaly detection in progress...
+          </div>
+          <div v-else-if="videoUploaded && gcpProcessing" class="text-xs text-blue-400 mt-2 text-center animate-pulse">
+            🔄 {{ gcpProcessingMessage }}
+          </div>
+          <div v-else-if="videoUploaded" class="text-xs text-yellow-400 mt-2 text-center">
+            ⚡ Video ready - {{ gcpProcessingMessage }}
+          </div>
+          <div v-else-if="videoAnalyzing" class="text-xs text-blue-400 mt-2 text-center">
+            🔄 Uploading and analyzing video...
+          </div>
+          <div v-else class="text-xs text-gray-500 mt-2 text-center">
+            Upload a video to start chatting
           </div>
         </div>
       </div>
@@ -735,24 +949,30 @@
             "Text Detection": "text_annotations",
             "Explicit Content Detection": "explicit_annotation",
           },
-          // Chat bot related data
+          // Enhanced Chat bot related data
           chatOpen: false,
-          chatMessages: [
-            {
-              sender: 'bot',
-              text: 'Hello! I can help answer questions about this video. What would you like to know?'
-            }
-          ],
+          chatMessages: [],
           userInput: '',
           isLoading: false,
+          videoUploaded: false,
+          videoAnalyzing: false,
+          currentVideoHash: null,
+          // GCP Processing status
+          gcpProcessing: false,
+          gcpProcessingStatus: null,
+          gcpProcessingMessage: '',
+          autoJsonLoaded: false,
           // Chat window size
-          chatWidth: 320,
-          chatHeight: 420,
+          chatWidth: 400,
+          chatHeight: 500,
           isResizing: false,
           initialX: 0,
           initialY: 0,
-          initialWidth: 320,
-          initialHeight: 420
+          initialWidth: 400,
+          initialHeight: 500,
+          // Anomaly detection status
+          anomalyDetectionInProgress: false,
+          anomalyResult: null
         },
         methods: {
           jump_video: function (event_data) {
@@ -760,6 +980,29 @@
               .querySelector("video")
               .scrollIntoView({ behavior: "smooth", block: "center" });
             jump_video(event_data.seconds);
+          },
+          
+          // Jump to timestamp from chat messages
+          jumpToTimestamp: function(timeString) {
+            const parts = timeString.split(':');
+            let seconds = 0;
+            
+            if (parts.length === 2) {
+              // MM:SS format
+              seconds = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+            } else if (parts.length === 3) {
+              // HH:MM:SS format
+              seconds = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+            }
+            
+            const video = document.querySelector("video");
+            if (video) {
+              video.currentTime = seconds;
+              video.play();
+              
+              // Scroll video into view
+              video.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
           },
           set_current_view: function (new_view) {
             this.current_view = new_view;
@@ -782,6 +1025,31 @@
                 }
               });
             }
+          },
+          
+          
+          // Clear chat session
+          clearChatSession: function() {
+            fetch('/api/clear-session', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              }
+            })
+            .then(response => response.json())
+            .then(data => {
+              if (data.success) {
+                this.videoUploaded = false;
+                this.currentVideoHash = null;
+                this.chatMessages = [{
+                  sender: 'bot',
+                  text: 'Session cleared. Upload a new video to start a conversation.'
+                }];
+              }
+            })
+            .catch(error => {
+              console.error('Error clearing session:', error);
+            });
           },
           
           // Resize functionality
@@ -851,66 +1119,106 @@
           },
           
           formatMessage: function(text) {
-            // First, handle specific response patterns like the car detection example from the screenshot
-            if (text.includes("appears in") && text.includes("Scene")) {
-              // Split into intro and scenes
-              const parts = text.split(': Scene');
-              let formattedText = `<div class="mb-2 font-medium">${parts[0]}:</div>`;
-              
-              // Format each scene as a separate item with indentation and clear spacing
-              const scenes = parts.slice(1);
-              formattedText += '<div class="pl-3 space-y-2">';
-              scenes.forEach(scene => {
-                // Improve scene display with proper spacing and highlights
-                let sceneText = scene.trim();
-                
-                // Format timestamps
-                sceneText = sceneText.replace(/from (\d+):(\d+) to (\d+):(\d+)/g, 
-                  'from <span class="text-blue-300 font-medium">$1:$2</span> to <span class="text-blue-300 font-medium">$3:$4</span>');
-                
-                // Format confidence
-                sceneText = sceneText.replace(/\((\d+)% confidence\)/g, 
-                  '(<span class="text-green-300 font-medium">$1%</span> confidence)');
-                
-                formattedText += `<div class="scene-item"><span class="font-bold text-blue-200">Scene${sceneText}</span></div>`;
-              });
-              formattedText += '</div>';
-              
-              return formattedText;
+            // Simple cleanup since backend now provides clean text
+            // Just handle any remaining edge cases
+            
+            // Remove any malformed CSS class patterns that might slip through
+            text = text.replace(/(?:text-|font-|border-|bg-|[pm][tb]?-)[\w-]+(?:\/\d+)?(?:\s+(?:text-|font-|border-|bg-|[pm][tb]?-)[\w-]+(?:\/\d+)?)*"?>?/g, '');
+            
+            // Remove any remaining HTML tags
+            text = text.replace(/<[^>]*>/g, '');
+            
+            // Fix broken markdown
+            text = text.replace(/\*\*([^*]*)\*\*\s*text-[\w-]+[^>]*>/g, '**$1**');
+            
+            // Extract and handle JSON timestamps first
+            let timestampData = null;
+            const jsonMatch = text.match(/\{\s*"timestamps"\s*:\s*\[[^\]]+\]\s*\}/);
+            
+            if (jsonMatch) {
+              try {
+                timestampData = JSON.parse(jsonMatch[0]);
+                // Remove the JSON from the text
+                text = text.replace(jsonMatch[0], '').trim();
+              } catch (e) {
+                console.log('Error parsing timestamp JSON:', e);
+              }
             }
             
-            // Handle person/face count responses with better formatting
+            // Clean up asterisks and format markdown properly
+            // Bold text **text**
+            text = text.replace(/\*\*(.*?)\*\*/g, '<strong class="text-blue-200 font-bold">$1</strong>');
+            
+            // Italic text *text* (but not if it's part of **)
+            text = text.replace(/(?<!\*)\*([^*]+?)\*(?!\*)/g, '<em class="text-blue-300 italic">$1</em>');
+            
+            // Format bullet points - handle both - and * bullets
+            text = text.replace(/^[*-]\s*(.+)$/gm, '<div class="flex items-start mt-2 mb-1"><span class="text-blue-400 mr-2 mt-1">•</span><span class="flex-1">$1</span></div>');
+            
+            // Format numbered lists
+            text = text.replace(/^(\d+)\.\s*(.+)$/gm, '<div class="flex items-start mt-2 mb-1"><span class="text-blue-400 mr-2 font-semibold">$1.</span><span class="flex-1">$2</span></div>');
+            
+            // Format section headers (text that ends with :)
+            text = text.replace(/^([A-Z][^:]*:)$/gm, '<div class="text-blue-200 font-bold text-base mt-4 mb-2 border-b border-blue-500/30 pb-1">$1</div>');
+            
+            // Handle person/face count responses
             if (text.includes("detected") && (text.includes("people") || text.includes("person") || text.includes("face"))) {
-              return `<div class="font-medium">${text.replace(/(\d+)/g, '<span class="text-yellow-300 font-semibold">$1</span>')}</div>`;
+              text = text.replace(/(\d+)/g, '<span class="text-yellow-300 font-semibold bg-yellow-900/20 px-2 py-1 rounded">$1</span>');
             }
             
-            // Standard formatting for other messages
-            
-            // Replace timestamps with formatted time
-            text = text.replace(/(\d+):(\d+)(?::(\d+))?/g, (match, min, sec) => {
-              return `<span class="text-blue-300 font-medium">${min}:${sec.padStart(2, '0')}</span>`;
+            // Format regular timestamps (MM:SS format) as clickable
+            text = text.replace(/(\d{1,2}):(\d{2})(?::(\d{2}))?/g, (match, min, sec, ms) => {
+              return `<span class="text-blue-300 font-medium bg-blue-900/30 px-3 py-1 rounded-full text-xs cursor-pointer hover:bg-blue-700/50 hover:scale-105 transition-all duration-200 border border-blue-500/30" onclick="window.app.jumpToTimestamp('${match}')" title="Click to jump to ${match}">🎬 ${match}</span>`;
             });
             
             // Highlight percentages
-            text = text.replace(/(\d+)%/g, '<span class="text-green-300 font-medium">$1%</span>');
+            text = text.replace(/(\d+)%/g, '<span class="text-green-300 font-medium bg-green-900/20 px-2 py-1 rounded">$1%</span>');
             
             // Format object names in quotes
             text = text.replace(/"([^"]+)"/g, '"<span class="text-yellow-300 font-medium">$1</span>"');
             
-            // Format scene numbers
-            text = text.replace(/(Scene \d+):/g, '<div class="font-bold text-blue-200 mt-2">$1:</div>');
+            // Format line breaks and paragraphs
+            text = text.replace(/\n\n/g, '</div><div class="mt-3">');
+            text = text.replace(/\n/g, '<br>');
             
-            // Format list items
-            text = text.replace(/\n-\s+(.+)$/gm, '<div class="mt-1 pl-2">• <span class="text-blue-100">$1</span></div>');
+            // Wrap in a container
+            text = `<div class="message-text">${text}</div>`;
             
-            // Add better paragraph breaks with spacing
-            text = text.replace(/\. (?=[A-Z])/g, '.<div class="mt-1"></div>');
+            // Add clickable timestamps if we have timestamp data
+            if (timestampData && timestampData.timestamps && timestampData.timestamps.length > 0) {
+              let timestampHtml = '<div class="mt-4 space-y-2"><div class="text-sm text-blue-300 font-semibold mb-3 flex items-center border-b border-blue-500/30 pb-2"><span class="mr-2">🕒</span>Video Timestamps:</div>';
+              timestampData.timestamps.forEach((ts, index) => {
+                timestampHtml += `<div class="timestamp-box bg-gradient-to-r from-blue-600/30 to-blue-500/30 border border-blue-500/50 rounded-xl p-4 cursor-pointer hover:from-blue-600/50 hover:to-blue-500/50 transition-all duration-300 transform hover:scale-[1.02] hover:shadow-lg" 
+                                      onclick="window.app.jumpToTimestamp('${ts.time}')" 
+                                      title="Click to jump to ${ts.time}">
+                                    <div class="flex items-center space-x-4">
+                                      <div class="bg-blue-500 text-white px-4 py-2 rounded-full font-bold text-sm shadow-md">${ts.time}</div>
+                                      <div class="text-blue-100 flex-1 text-sm leading-relaxed">${ts.description}</div>
+                                      <div class="text-blue-400 text-lg">▶</div>
+                                    </div>
+                                  </div>`;
+              });
+              timestampHtml += '</div>';
+              text += timestampHtml;
+            }
             
             return text;
           },
           
           sendMessage: function() {
             if (!this.userInput.trim()) return;
+            
+            // Check if video is uploaded
+            if (!this.videoUploaded) {
+              this.chatMessages.push({
+                sender: 'bot',
+                text: 'Please upload a video first so I can analyze it and answer your questions.'
+              });
+              this.$nextTick(() => {
+                this.scrollToBottom();
+              });
+              return;
+            }
             
             // Add user message to chat
             this.chatMessages.push({
@@ -929,93 +1237,336 @@
               this.scrollToBottom();
             });
             
-            // Call backend API
-            this.askChatbot(query);
+            // Call enhanced backend API
+            this.askEnhancedChatbot(query);
           },
           
-          askChatbot: function(query) {
+          askEnhancedChatbot: function(query) {
             // Show loading indicator
             this.isLoading = true;
             
-            // Instead of making an API call, we'll simulate a response based on the loaded JSON data
-            setTimeout(() => {
-              try {
-                // First try the direct approach
-                let response = this.processQuery(query, this.json_data);
-                
-                // Check if the response is a generic "I don't have specific information" message
-                if (response.startsWith("I don't have specific information")) {
-                  console.log("Initial query didn't yield specific results, trying alternative approaches");
-                  
-                  // Try alternative query formulations
-                  const queryVariations = [
-                    // Extract just the key entities and try again
-                    this.extractKeyEntities(query),
-                    // Add specific search terms to help find relevant data
-                    query + " object detection labels annotations",
-                    // Try focusing on timeframes if the query might be about timing
-                    query.includes("when") ? query + " timestamp time_offset seconds" : null
-                  ].filter(q => q !== null); // Remove null variations
-                  
-                  // Try each variation until we get a specific answer
-                  for (const variation of queryVariations) {
-                    console.log("Trying variation:", variation);
-                    const variationResponse = this.processQuery(variation, this.json_data);
-                    
-                    // If this variation gave a more specific response, use it
-                    if (!variationResponse.startsWith("I don't have specific information")) {
-                      response = "Based on my analysis: " + variationResponse;
-                      break;
-                    }
-                  }
-                }
-                
+            // Make API call to enhanced chatbot backend
+            fetch('/api/chat', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                message: query
+              })
+            })
+            .then(response => response.json())
+            .then(data => {
+              if (data.success) {
                 // Add bot response to chat
                 this.chatMessages.push({
                   sender: 'bot',
-                  text: response
+                  text: data.response
                 });
-              } catch (error) {
-                console.error("Error processing query:", error);
-                
+              } else {
                 // Add error message to chat
                 this.chatMessages.push({
                   sender: 'bot',
-                  text: "I'm sorry, I encountered an error processing your question. Please try asking something else."
+                  text: data.error || "I'm sorry, I encountered an error processing your question."
                 });
-              } finally {
-                this.isLoading = false;
+              }
+            })
+            .catch(error => {
+              console.error('Error:', error);
+              this.chatMessages.push({
+                sender: 'bot',
+                text: "I'm sorry, I couldn't connect to the server. Please try again."
+              });
+            })
+            .finally(() => {
+              this.isLoading = false;
+              
+              // Scroll to bottom
+              this.$nextTick(() => {
+                this.scrollToBottom();
+              });
+            });
+          },
+          
+          // New method to handle video upload for chatbot with GCP processing and anomaly detection
+          handleVideoUploadForChat: function(file) {
+            this.videoAnalyzing = true;
+            
+            const formData = new FormData();
+            formData.append('video', file);
+            formData.append('use_gcp', 'true'); // Enable GCP processing
+            
+            // Start both GCP processing and anomaly detection in parallel
+            const gcpUpload = fetch('/api/upload-video', {
+              method: 'POST',
+              body: formData
+            });
+            
+            // Prepare anomaly detection request
+            const anomalyFormData = new FormData();
+            anomalyFormData.append('file', file);
+            
+            const anomalyDetection = fetch('http://localhost:8000/predict_video_with_npy', {
+              method: 'POST',
+              body: anomalyFormData
+            });
+            
+            // Handle GCP upload response
+            gcpUpload
+            .then(response => response.json())
+            .then(data => {
+              if (data.success) {
+                this.videoUploaded = true;
+                this.currentVideoHash = data.video_hash;
+                this.gcpProcessing = data.gcp_processing || false;
                 
-                // Scroll to bottom
+                if (this.gcpProcessing) {
+                  this.gcpProcessingMessage = 'GCP Video Intelligence processing started...';
+                  this.startGCPStatusPolling();
+                } else {
+                  this.gcpProcessingMessage = 'Manual JSON upload required for full features';
+                }
+                
+                // Open chat if not already open
+                if (!this.chatOpen) {
+                  this.toggleChat();
+                }
+              }
+            })
+            .catch(error => {
+              console.error('GCP Upload Error:', error);
+              this.showNotification('GCP processing failed. Video uploaded but some features may be limited.', 'warning');
+            });
+            
+            // Handle anomaly detection response
+            this.anomalyDetectionInProgress = true;
+            anomalyDetection
+            .then(response => response.json())
+            .then(data => {
+              console.log('Anomaly detection response:', data);
+              this.anomalyResult = data;
+              
+              // Wait for GCP processing to complete before showing anomaly results
+              this.waitForGCPCompletion().then(() => {
+                let anomalyMessage = '';
+                let notificationType = 'info';
+                
+                if (data.prediction !== undefined) {
+                  if (data.prediction === 1 || data.prediction === '1' || data.prediction === 'anomaly') {
+                    anomalyMessage = '⚠️ **Anomaly Detected**: This video appears to contain unusual or potentially concerning content.';
+                    notificationType = 'warning';
+                  } else {
+                    anomalyMessage = '✅ **Video Analysis**: This video appears normal with no anomalies detected.';
+                    notificationType = 'success';
+                  }
+                } else if (data.result) {
+                  // Handle different response formats
+                  const result = data.result.toLowerCase();
+                  if (result.includes('anomal') || result.includes('unusual') || result.includes('concerning')) {
+                    anomalyMessage = '⚠️ **Anomaly Detected**: This video appears to contain unusual or potentially concerning content.';
+                    notificationType = 'warning';
+                  } else {
+                    anomalyMessage = '✅ **Video Analysis**: This video appears normal with no anomalies detected.';
+                    notificationType = 'success';
+                  }
+                } else {
+                  anomalyMessage = '🔍 **Anomaly Detection**: Analysis completed but results are unclear.';
+                  notificationType = 'info';
+                }
+                
+                // Add anomaly detection result to chat
+                this.chatMessages.push({
+                  sender: 'bot',
+                  text: anomalyMessage
+                });
+                
+                // Show notification
+                this.showNotification(anomalyMessage.replace(/\*\*/g, ''), notificationType);
+                
                 this.$nextTick(() => {
                   this.scrollToBottom();
                 });
+                
+                this.anomalyDetectionInProgress = false;
+              });
+            })
+            .catch(error => {
+              console.error('Anomaly Detection Error:', error);
+              this.anomalyDetectionInProgress = false;
+              
+              // Wait for GCP completion before showing error
+              this.waitForGCPCompletion().then(() => {
+                const errorMessage = '❌ **Anomaly Detection Failed**: Unable to analyze video for anomalies. The anomaly detection service may be unavailable.';
+                
+                this.chatMessages.push({
+                  sender: 'bot',
+                  text: errorMessage
+                });
+                
+                this.showNotification('Anomaly detection service unavailable', 'error');
+                
+                this.$nextTick(() => {
+                  this.scrollToBottom();
+                });
+              });
+            });
+            
+            // Always set videoAnalyzing to false after both requests complete
+            Promise.allSettled([gcpUpload, anomalyDetection])
+            .finally(() => {
+              this.videoAnalyzing = false;
+            });
+          },
+          
+          // Start polling GCP processing status
+          startGCPStatusPolling: function() {
+            if (!this.gcpProcessing) return;
+            
+            const pollStatus = () => {
+              fetch('/api/gcp-processing-status')
+                .then(response => response.json())
+                .then(data => {
+                  if (data.success && data.processing_status) {
+                    this.gcpProcessingStatus = data.processing_status;
+                    this.gcpProcessingMessage = data.processing_status.message || 'Processing...';
+                    
+                    if (data.processing_status.status === 'completed') {
+                      this.gcpProcessing = false;
+                      this.loadGCPJsonAutomatically();
+                    } else if (data.processing_status.status === 'failed') {
+                      this.gcpProcessing = false;
+                      this.gcpProcessingMessage = 'Processing failed: ' + (data.processing_status.error || 'Unknown error');
+                    } else {
+                      // Continue polling
+                      setTimeout(pollStatus, 10000); // Poll every 10 seconds
+                    }
+                  }
+                })
+                .catch(error => {
+                  console.error('Error polling GCP status:', error);
+                  setTimeout(pollStatus, 15000); // Retry after 15 seconds
+                });
+            };
+            
+            // Start polling
+            setTimeout(pollStatus, 5000); // First check after 5 seconds
+          },
+          
+          // Automatically load GCP JSON when processing completes
+          loadGCPJsonAutomatically: function() {
+            // First, mark the JSON as ready to load
+            fetch('/api/load-gcp-json', {
+              method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+              if (data.success) {
+                // Now fetch the actual JSON data
+                return fetch('/api/get-json-data');
+              } else {
+                throw new Error(data.error || 'Failed to prepare JSON data');
               }
-            }, 1000); // Simulate network delay
+            })
+            .then(response => response.json())
+            .then(data => {
+              if (data.success) {
+                this.autoJsonLoaded = true;
+                this.json_data = data.json_data;
+                this.gcpProcessingMessage = 'Video analysis completed! All features are now available.';
+                
+                // Add success message to chat
+                this.chatMessages.push({
+                  sender: 'bot',
+                  text: '✅ **Video Analysis Complete!**\n\nYour video has been fully processed with Google Cloud Video Intelligence. All advanced features like object tracking, face detection, speech transcription, and more are now available. You can ask me detailed questions about the video content!'
+                });
+                
+                this.$nextTick(() => {
+                  this.scrollToBottom();
+                });
+              } else {
+                throw new Error(data.error || 'Failed to load JSON data');
+              }
+            })
+            .catch(error => {
+              console.error('Error loading GCP JSON:', error);
+              this.gcpProcessingMessage = 'Processing completed but failed to load results.';
+            });
           },
           
-          // Helper method to extract key entities from a query
-          extractKeyEntities: function(query) {
-            // Simple extraction of nouns and key terms
-            const words = query.toLowerCase().split(/\s+/);
-            const stopWords = ['a', 'an', 'the', 'is', 'are', 'was', 'were', 'in', 'on', 'at', 'by', 
-                              'for', 'with', 'about', 'against', 'between', 'into', 'through', 
-                              'during', 'before', 'after', 'above', 'below', 'from', 'up', 'down', 
-                              'of', 'to', 'and', 'or', 'not', 'but', 'this', 'that', 'these', 'those',
-                              'it', 'they', 'them', 'their', 'what', 'which', 'who', 'whom', 'whose',
-                              'when', 'where', 'why', 'how', 'all', 'any', 'both', 'each', 'few',
-                              'more', 'most', 'some', 'such', 'no', 'nor', 'too', 'very', 'can', 
-                              'will', 'just', 'should', 'now', 'do', 'does', 'did', 'have', 'has', 'had'];
-            
-            // Filter out stop words and short words
-            const keyWords = words.filter(word => 
-              word.length > 3 && !stopWords.includes(word)
-            );
-            
-            return keyWords.join(' ');
+          // Wait for GCP processing to complete before showing anomaly results
+          waitForGCPCompletion: function() {
+            return new Promise((resolve) => {
+              if (!this.gcpProcessing) {
+                // If GCP processing is not active, resolve immediately
+                resolve();
+                return;
+              }
+              
+              const checkCompletion = () => {
+                if (!this.gcpProcessing) {
+                  resolve();
+                } else {
+                  setTimeout(checkCompletion, 1000); // Check every second
+                }
+              };
+              
+              checkCompletion();
+            });
           },
           
-          // Add the processQuery function back
+          // Show notification to user
+          showNotification: function(message, type = 'info') {
+            // Create notification element
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 z-[10000] p-4 rounded-lg shadow-lg max-w-sm transition-all duration-300 transform translate-x-full`;
+            
+            // Set notification style based on type
+            switch(type) {
+              case 'success':
+                notification.className += ' bg-green-600 text-white border-l-4 border-green-400';
+                break;
+              case 'warning':
+                notification.className += ' bg-yellow-600 text-white border-l-4 border-yellow-400';
+                break;
+              case 'error':
+                notification.className += ' bg-red-600 text-white border-l-4 border-red-400';
+                break;
+              default:
+                notification.className += ' bg-blue-600 text-white border-l-4 border-blue-400';
+            }
+            
+            // Clean message of markdown
+            const cleanMessage = message.replace(/\*\*/g, '').replace(/[⚠️✅❌🔍]/g, '').trim();
+            
+            notification.innerHTML = `
+              <div class="flex items-start">
+                <div class="flex-1">
+                  <div class="text-sm font-medium">${cleanMessage}</div>
+                </div>
+                <button class="ml-2 text-white hover:text-gray-200" onclick="this.parentElement.parentElement.remove()">
+                  <span class="material-icons text-sm">close</span>
+                </button>
+              </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Animate in
+            setTimeout(() => {
+              notification.classList.remove('translate-x-full');
+            }, 100);
+            
+            // Auto remove after 5 seconds
+            setTimeout(() => {
+              notification.classList.add('translate-x-full');
+              setTimeout(() => {
+                if (notification.parentElement) {
+                  notification.parentElement.removeChild(notification);
+                }
+              }, 300);
+            }, 5000);
+          },
+          
           processQuery: function(query, jsonData) {
             try {
               // Process the user query based on JSON data
@@ -1024,76 +1575,6 @@
               // Check if annotation_results exists
               if (!jsonData || !jsonData.annotation_results || jsonData.annotation_results.length === 0) {
                 return "I don't have any video analysis data to work with. Please upload a JSON file with video analysis results.";
-              }
-
-              // Add a function to deeply search through the JSON for relevant information
-              function deepSearch(obj, searchTerms) {
-                const results = [];
-                
-                function traverse(obj, path = '') {
-                  if (!obj) return;
-                  
-                  // If object is an array, traverse each element
-                  if (Array.isArray(obj)) {
-                    obj.forEach((item, index) => {
-                      traverse(item, `${path}[${index}]`);
-                    });
-                    return;
-                  }
-                  
-                  // If object is an object, check each property
-                  if (typeof obj === 'object') {
-                    // Check if this object contains any of our search terms
-                    let relevanceScore = 0;
-                    const relevantProperties = {};
-                    
-                    for (const key in obj) {
-                      if (typeof obj[key] === 'string') {
-                        const lowerValue = obj[key].toLowerCase();
-                        // Check if value contains any search term
-                        searchTerms.forEach(term => {
-                          if (lowerValue.includes(term)) {
-                            relevanceScore += 2;
-                            relevantProperties[key] = obj[key];
-                          }
-                        });
-                      } else if (typeof obj[key] === 'number' && key.includes('confidence')) {
-                        relevantProperties[key] = obj[key];
-                      } else if (key.toLowerCase().includes('time') && typeof obj[key] === 'object' && obj[key] !== null) {
-                        relevantProperties[key] = obj[key];
-                      }
-                      
-                      // Check if key contains any search term
-                      searchTerms.forEach(term => {
-                        if (key.toLowerCase().includes(term)) {
-                          relevanceScore += 1;
-                          relevantProperties[key] = obj[key];
-                        }
-                      });
-                    }
-                    
-                    // If this object is relevant, add it to results
-                    if (relevanceScore > 0) {
-                      results.push({
-                        path,
-                        relevanceScore,
-                        properties: relevantProperties,
-                        fullObject: obj
-                      });
-                    }
-                    
-                    // Continue traversing
-                    for (const key in obj) {
-                      traverse(obj[key], `${path}.${key}`);
-                    }
-                  }
-                }
-                
-                traverse(obj);
-                
-                // Sort by relevance score
-                results.sort((a, b) => b.relevanceScore - a.relevanceScore);
-                return results;
               }
               
               // Get video duration
@@ -1317,83 +1798,45 @@
                 }
               }
               
-              // Try a deep search before giving up
-              const searchTerms = query.split(/\s+/).filter(word => 
-                word.length > 3 && 
-                !['what', 'when', 'where', 'which', 'this', 'that', 'with', 'about', 'from', 'have', 'does'].includes(word)
-              );
-              
-              if (searchTerms.length > 0) {
-                console.log("Performing deep search for terms:", searchTerms);
-                const deepSearchResults = deepSearch(jsonData, searchTerms);
-                
-                if (deepSearchResults.length > 0) {
-                  // Found relevant information through deep search
-                  const topResults = deepSearchResults.slice(0, 3); // Take top 3 most relevant results
-                  
-                  let response = "I found some information that might be relevant:";
-                  
-                  topResults.forEach(result => {
-                    // Extract key information
-                    const properties = result.properties;
-                    
-                    // Check for description/text content
-                    let description = '';
-                    for (const key in properties) {
-                      if (key.includes('description') || key.includes('text') || key.includes('display_name')) {
-                        description = properties[key];
-                        break;
-                      }
-                    }
-                    
-                    // Check for confidence score
-                    let confidence = null;
-                    for (const key in properties) {
-                      if (key.includes('confidence') && typeof properties[key] === 'number') {
-                        confidence = Math.round(properties[key] * 100);
-                        break;
-                      }
-                    }
-                    
-                    // Check for timestamps
-                    let timeInfo = '';
-                    for (const key in properties) {
-                      if (key.includes('time') && properties[key].seconds) {
-                        const seconds = properties[key].seconds;
-                        const minutes = Math.floor(seconds / 60);
-                        const remainingSeconds = Math.round(seconds % 60);
-                        timeInfo += ` at ${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-                        break;
-                      }
-                    }
-                    
-                    // Add to response
-                    if (description) {
-                      response += `\n- Found "${description}"`;
-                      if (confidence !== null) {
-                        response += ` (${confidence}% confidence)`;
-                      }
-                      if (timeInfo) {
-                        response += timeInfo;
-                      }
-                    }
-                  });
-                  
-                  return response;
-                }
-              }
-              
-              // If we've exhausted all options, return the default response
+              // Default response with suggested queries
               return "I don't have specific information about that in the video analysis. You can ask me about:\n- Video duration\n- How many people/faces are in the video\n- What objects are in the video\n- Specific objects like 'car', 'person', 'building', etc.";
             } catch (error) {
               console.error("Error processing query:", error);
               return "I'm sorry, I encountered an error processing your question. Please try asking something else.";
             }
           },
-          
           scrollToBottom: function() {
             if (this.$refs.chatMessages) {
               this.$refs.chatMessages.scrollTop = this.$refs.chatMessages.scrollHeight;
+            }
+          },
+          
+          // Jump to timestamp functionality
+          jumpToTimestamp: function(timeString) {
+            try {
+              // Parse time string (MM:SS format)
+              const parts = timeString.split(':');
+              let seconds = 0;
+              
+              if (parts.length === 2) {
+                // MM:SS format
+                seconds = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+              } else if (parts.length === 3) {
+                // HH:MM:SS format
+                seconds = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+              }
+              
+              // Get video element and jump to time
+              const video = document.getElementById('video');
+              if (video) {
+                video.currentTime = seconds;
+                video.play();
+                
+                // Scroll video into view
+                video.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+            } catch (error) {
+              console.error('Error jumping to timestamp:', error);
             }
           }
         },
@@ -1428,6 +1871,9 @@
         },
       });
 
+      // Make app globally accessible for timestamp clicks
+      window.app = app;
+
       const URL = window.URL || window.webkitURL;
 
       function fetch_json(url) {
@@ -1451,6 +1897,11 @@
         const file = this.files[0];
         const file_url = URL.createObjectURL(file);
         load_video_from_url(file_url);
+        
+        // Also send to chatbot for analysis
+        if (app && app.handleVideoUploadForChat) {
+          app.handleVideoUploadForChat(file);
+        }
       }
 
       function load_json_from_url(url) {
@@ -1510,6 +1961,11 @@
         ev.preventDefault();
         video_input.files = ev.dataTransfer.files;
         video_input.dispatchEvent(new Event("change"));
+        
+        // Also send to chatbot for analysis
+        if (ev.dataTransfer.files.length > 0 && app && app.handleVideoUploadForChat) {
+          app.handleVideoUploadForChat(ev.dataTransfer.files[0]);
+        }
       }
 
       function drop_json(ev) {
